@@ -1,7 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
 import EmptyState from './EmptyState'
 import { api } from '../lib/api'
-import { formatDateTime, humanError } from '../lib/format'
+import { humanError } from '../lib/format'
+
+const VN_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false
+})
+
+// Piggi GraphQL returns true UTC ISO timestamps; formatDateTime in format.js subtracts 7h for DB naive timestamps.
+function formatUtcToVn(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return VN_FORMATTER.format(date).replace(', ', ' · ')
+}
 
 const RANGES = [
   { id: 'today', label: 'Hôm nay' },
@@ -132,7 +150,7 @@ export default function VouchersView({ onNotify }) {
                     </td>
                     <td data-label="Đăng lúc">
                       <span className="cell-sub">
-                        {formatDateTime(item.createdAt)}
+                        {formatUtcToVn(item.createdAt)}
                       </span>
                     </td>
                     <td className="cell-actions" data-label="">
