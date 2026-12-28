@@ -4,6 +4,20 @@ import { accountQueries, checkinQueries, apiLogQueries } from '../db/db.js';
 class CheckinService {
   constructor() {
     this.apiInstances = new Map(); // Cache API instances per account
+    this.dailyJob = {
+      running: false,
+      startedAt: null,
+      finishedAt: null,
+      totalAccounts: 0,
+      doneAccounts: 0,
+      completedTasks: 0,
+      earnedPoints: 0,
+      errors: []
+    };
+  }
+
+  getDailyJobStatus() {
+    return { ...this.dailyJob, errors: [...this.dailyJob.errors] };
   }
 
   // Get or create API instance for account
@@ -374,6 +388,62 @@ class CheckinService {
       });
       throw error;
     }
+  }
+
+  // Start background daily tasks for all active accounts (runs in parallel per account)
+  // shortcut: job state lives in RAM, resets if server restarts mid-run
+  async startDailyTasksAllBackground() {
+    if (this.dailyJob.running) {
+      return { started: false, alreadyRunning: true, job: this.getDailyJobStatus() };
+    }
+
+    const accounts = await accountQueries.getAllActive();
+    this.dailyJob = {
+      running: true,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      totalAccounts: accounts.length,
+      doneAccounts: 0,
+      completedTasks: 0,
+      earnedPoints: 0,
+      errors: []
+    };
+
+    const runner = async () => {
+      try {
+        await Promise.all(
+          accounts.map(async (account) => {
+            try {
+              const res = await this.runDailyTasks(account.id, {
+                maxWaitMs: 65000,
+                onTaskComplete: (item) => {
+                  this.dailyJob.completedTasks += 1;
+                  this.dailyJob.earnedPoints += item.point || 0;
+                }
+              });
+              if (!res.success && res.error) {
+                this.dailyJob.errors.push(`${account.email || account.phone_number || account.id}: ${res.error}`);
+              }
+            } catch (error) {
+              this.dailyJob.errors.push(`${account.email || account.phone_number || account.id}: ${error.message}`);
+            } finally {
+              this.dailyJob.doneAccounts += 1;
+            }
+          })
+        );
+      } finally {
+        this.dailyJob.running = false;
+        this.dailyJob.finishedAt = new Date().toISOString();
+      }
+    };
+
+    runner().catch((err) => {
+      console.error('❌ Background daily tasks error:', err.message);
+      this.dailyJob.running = false;
+      this.dailyJob.finishedAt = new Date().toISOString();
+    });
+
+    return { started: true, alreadyRunning: false, job: this.getDailyJobStatus() };
   }
 
   // Run daily sub-tasks for all active accounts

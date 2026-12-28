@@ -24,30 +24,38 @@ export default function DailyTasksView({
   onRunAll
 }) {
   const [items, setItems] = useState([])
+  const [job, setJob] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [fetchedAt, setFetchedAt] = useState(() => Date.now())
   const [now, setNow] = useState(() => Date.now())
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
     setError('')
     try {
       const data = await api.dailyTasksList()
       setItems(data.accounts || [])
+      setJob(data.job || null)
       const ts = Date.now()
       setFetchedAt(ts)
       setNow(ts)
     } catch (err) {
-      setError(humanError(err, 'Không tải được danh sách nhiệm vụ ngày.'))
+      if (!silent) setError(humanError(err, 'Không tải được danh sách nhiệm vụ ngày.'))
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
     load()
   }, [load])
+
+  useEffect(() => {
+    if (!job?.running) return undefined
+    const poller = setInterval(() => load({ silent: true }), 5000)
+    return () => clearInterval(poller)
+  }, [job?.running, load])
 
   const hasWait = items.some((acc) => {
     const initial = Number(acc.nextTask?.wait) || 0
@@ -77,7 +85,7 @@ export default function DailyTasksView({
     await load()
   }
 
-  const runningAll = pending.has('daily-all')
+  const runningAll = pending.has('daily-all') || Boolean(job?.running)
   const elapsedSec = Math.max(0, Math.floor((now - fetchedAt) / 1000))
 
   return (
@@ -86,14 +94,14 @@ export default function DailyTasksView({
         <div>
           <h1>Nhiệm vụ ngày</h1>
           <p className="sub">
-            Theo dõi tiến độ từng nhiệm vụ con (5 xu/NV, chờ 60s giữa 2 lượt). Xu cộng vào coin chờ.
+            Bấm Làm tất cả để server tự chạy ngầm hết chuỗi NV (chờ 60s/lượt), tắt web vẫn chạy.
           </p>
         </div>
         <div className="actions">
           <button
             type="button"
             className="btn"
-            onClick={load}
+            onClick={() => load()}
             disabled={loading}
           >
             {loading ? 'Đang tải...' : 'Tải lại'}
@@ -105,10 +113,25 @@ export default function DailyTasksView({
             disabled={runningAll || items.length === 0}
           >
             <Icon name="bolt" size={16} />
-            {runningAll ? 'Đang chạy...' : 'Làm tất cả'}
+            {runningAll ? 'Đang chạy ngầm...' : 'Làm tất cả'}
           </button>
         </div>
       </div>
+
+      {job?.running ? (
+        <div className="banner" role="status" style={{ marginBottom: 16 }}>
+          <span className="banner-icon">
+            <Icon name="bolt" size={18} />
+          </span>
+          <div>
+            <p className="banner-title">Đang chạy ngầm trên server</p>
+            <p>
+              Đã xong {job.completedTasks} NV (+{formatNumber(job.earnedPoints)} xu) ·{' '}
+              {job.doneAccounts}/{job.totalAccounts} tài khoản hoàn tất. Có thể tắt web, mở lại sẽ thấy tiến độ.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {error ? (
         <section className="panel list-panel">

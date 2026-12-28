@@ -338,11 +338,11 @@ app.post('/api/checkin', async (req, res) => {
 // DAILY TASKS API (mini-apps.piggi.vn)
 // ============================================
 
-// Get daily tasks for all accounts
+// Get daily tasks for all accounts + background job progress
 app.get('/api/daily-tasks', async (req, res) => {
   try {
     const accounts = await checkinService.getDailyTasksAll();
-    res.json({ success: true, accounts });
+    res.json({ success: true, accounts, job: checkinService.getDailyJobStatus() });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
@@ -370,11 +370,11 @@ app.post('/api/daily-tasks/:id', async (req, res) => {
   }
 });
 
-// Run daily tasks for all active accounts
+// Run daily tasks for all active accounts in background
 app.post('/api/daily-tasks', async (req, res) => {
   try {
-    const results = await checkinService.runDailyTasksAll();
-    res.json({ success: true, results });
+    const status = await checkinService.startDailyTasksAllBackground();
+    res.status(202).json({ success: true, ...status });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }

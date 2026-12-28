@@ -187,28 +187,19 @@ export default function App() {
     await run('daily-all', async () => {
       try {
         const data = await api.dailyTasksAll()
-        const results = data.results || []
-        await loadAll({ silent: true })
-
-        const done = results.reduce((sum, r) => sum + (r.completed?.length || 0), 0)
-        const earned = results.reduce((sum, r) => sum + (r.earnedPoints || 0), 0)
-        const failed = results.filter((r) => !r.success).length
-
-        if (done > 0) {
+        if (data.alreadyRunning) {
+          notify('Đang chạy ngầm rồi — mở tab NV ngày để xem tiến độ.', 'neutral')
+        } else {
           notify(
-            `Đã xong ${done} nhiệm vụ (+${formatNumber(earned)} coin)${failed ? `, ${failed} lỗi` : ''}.`,
+            `Đã chạy ngầm cho ${data.job?.totalAccounts || 0} tài khoản — có thể tắt web.`,
             'positive'
           )
-        } else if (failed > 0) {
-          notify(`${failed} tài khoản lỗi khi làm nhiệm vụ.`, 'negative')
-        } else {
-          notify('Không còn nhiệm vụ ngày khả dụng.', 'neutral')
         }
       } catch (error) {
-        notify(humanError(error, 'Không chạy được nhiệm vụ ngày.'), 'negative')
+        notify(humanError(error, 'Không khởi chạy được nhiệm vụ ngày.'), 'negative')
       }
     })
-  }, [loadAll, notify, run])
+  }, [notify, run])
 
   const handleDailyTasks = useCallback(
     async (account) => {

@@ -405,7 +405,7 @@ class PiggiAPI {
   }
 
   // Run all available daily sub-tasks sequentially
-  async runDailyTasks({ maxWaitMs = 15000 } = {}) {
+  async runDailyTasks({ maxWaitMs = 15000, onTaskComplete } = {}) {
     const completed = [];
     let pendingWait = 0;
     let lastList = null;
@@ -454,12 +454,14 @@ class PiggiAPI {
         };
       }
 
-      completed.push({
+      const doneItem = {
         id: task.id,
         name: task.name,
         point: task.point || 0,
         data: res.data
-      });
+      };
+      completed.push(doneItem);
+      if (onTaskComplete) onTaskComplete(doneItem);
     }
 
     const finalList = await this.getDailyTasks();
