@@ -49,7 +49,9 @@ export const api = {
   checkinAll: () => request('/checkin', { method: 'POST' }),
   dailyTasks: (id) => request(`/daily-tasks/${id}`, { method: 'POST' }),
   dailyTasksAll: () => request('/daily-tasks', { method: 'POST' }),
-  newUserVouchers: (range = 'today') =>
-    request(`/vouchers/new-users?range=${encodeURIComponent(range)}`),
+  newUserVouchers: (range = 'today', { refresh = false } = {}) =>
+    request(
+      `/vouchers/new-users?range=${encodeURIComponent(range)}${refresh ? '&refresh=1' : ''}`
+    ),
   history: (limit = 100) => request(`/history?limit=${limit}`)
 }

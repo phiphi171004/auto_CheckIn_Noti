@@ -374,9 +374,23 @@ app.post('/api/daily-tasks', async (req, res) => {
 // VOUCHERS API (Deal Feed - New users cat 42)
 // ============================================
 
+const VOUCHER_CACHE_TTL_MS = 30 * 60 * 1000;
+const voucherCache = new Map();
+
 app.get('/api/vouchers/new-users', async (req, res) => {
   try {
     const range = req.query.range === '7d' ? '7d' : 'today';
+    const refresh = req.query.refresh === '1';
+    const vnToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+    const cacheKey = `${range}:${vnToday}`;
+
+    if (!refresh) {
+      const cached = voucherCache.get(cacheKey);
+      if (cached && Date.now() < cached.expiresAt) {
+        return res.json({ ...cached.payload, cached: true });
+      }
+    }
+
     const accounts = await accountQueries.getAll();
     const account = accounts.find((a) => a.is_active && a.jwt_token) || accounts.find((a) => a.jwt_token) || accounts[0];
     if (!account) {
@@ -389,7 +403,12 @@ app.get('/api/vouchers/new-users', async (req, res) => {
       return res.status(400).json(result);
     }
 
-    res.json(result);
+    voucherCache.set(cacheKey, {
+      payload: result,
+      expiresAt: Date.now() + VOUCHER_CACHE_TTL_MS
+    });
+
+    res.json({ ...result, cached: false });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }

@@ -32,11 +32,11 @@ export default function VouchersView({ onNotify }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const load = useCallback(async (targetRange) => {
+  const load = useCallback(async (targetRange, refresh = false) => {
     setLoading(true)
     setError('')
     try {
-      const data = await api.newUserVouchers(targetRange)
+      const data = await api.newUserVouchers(targetRange, { refresh })
       setVouchers(data.vouchers || [])
     } catch (err) {
       setError(humanError(err, 'Không tải được mã New users.'))
@@ -70,7 +70,7 @@ export default function VouchersView({ onNotify }) {
         <button
           type="button"
           className="btn"
-          onClick={() => load(range)}
+          onClick={() => load(range, true)}
           disabled={loading}
         >
           {loading ? 'Đang quét...' : 'Quét lại'}
