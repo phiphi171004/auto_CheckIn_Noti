@@ -5,13 +5,19 @@ import Pill from './Pill'
 import { api } from '../lib/api'
 import { accountName, formatNumber, humanError } from '../lib/format'
 
-function taskStatusMeta(entry, waitSeconds) {
+function taskStatusMeta(entry, waitSeconds, isRunning) {
   if (entry.status === 'COMPLETED') {
     return { label: 'Đã xong', tone: 'positive' }
   }
   if (entry.status === 'CURRENT') {
     if (waitSeconds > 0) {
-      return { label: `Chờ ${waitSeconds}s`, tone: 'neutral' }
+      return {
+        label: isRunning ? `Đang chờ ${waitSeconds}s` : `Chờ ${waitSeconds}s`,
+        tone: 'neutral'
+      }
+    }
+    if (isRunning) {
+      return { label: 'Đang làm...', tone: 'positive' }
     }
     return { label: 'Sẵn sàng', tone: 'neutral' }
   }
@@ -213,7 +219,7 @@ export default function DailyTasksView({
                       </thead>
                       <tbody>
                         {tasks.map((entry) => {
-                          const meta = taskStatusMeta(entry, waitLeft)
+                          const meta = taskStatusMeta(entry, waitLeft, busy && !allDone)
                           return (
                             <tr key={entry.task.id}>
                               <td data-label="Nhiệm vụ">
