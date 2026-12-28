@@ -13,13 +13,13 @@ function taskStatusMeta(entry, waitSeconds, isRunning) {
     if (waitSeconds > 0) {
       return {
         label: isRunning ? `Đang chờ ${waitSeconds}s` : `Chờ ${waitSeconds}s`,
-        tone: 'neutral'
+        tone: 'warning'
       }
     }
     if (isRunning) {
-      return { label: 'Đang làm...', tone: 'positive' }
+      return { label: 'Đang làm...', tone: 'info' }
     }
-    return { label: 'Sẵn sàng', tone: 'neutral' }
+    return { label: 'Sẵn sàng', tone: 'ready' }
   }
   return { label: 'Đang khóa', tone: 'neutral' }
 }

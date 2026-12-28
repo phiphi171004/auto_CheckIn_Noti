@@ -2,7 +2,9 @@ const TONES = {
   neutral: '',
   positive: 'pos',
   negative: 'neg',
-  warning: 'warn'
+  warning: 'warn',
+  info: 'info',
+  ready: 'ready'
 }
 
 export default function Pill({ tone = 'neutral', children }) {

@@ -962,6 +962,16 @@ table,
   color: var(--pill-warning-ink);
 }
 
+.pill.info {
+  background: var(--pill-info-bg);
+  color: var(--pill-info-ink);
+}
+
+.pill.ready {
+  background: var(--pill-ready-bg);
+  color: var(--pill-ready-ink);
+}
+
 /* ---------- controls ---------- */
 
 .btn {
