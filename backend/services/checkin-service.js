@@ -284,8 +284,51 @@ class CheckinService {
     return api.getDailyTasks();
   }
 
+  // Get daily sub-tasks for all accounts
+  async getDailyTasksAll() {
+    const accounts = await accountQueries.getAll();
+    const results = await Promise.all(
+      accounts.map(async (account) => {
+        if (!account.is_active) {
+          return {
+            accountId: account.id,
+            phoneNumber: account.phone_number,
+            userName: account.user_name,
+            email: account.email,
+            isActive: false,
+            success: false,
+            error: 'Tài khoản đang tạm dừng'
+          };
+        }
+        try {
+          const api = this.getAPIInstance(account);
+          const data = await api.getDailyTasks();
+          return {
+            accountId: account.id,
+            phoneNumber: account.phone_number,
+            userName: account.user_name,
+            email: account.email,
+            isActive: true,
+            ...data
+          };
+        } catch (error) {
+          return {
+            accountId: account.id,
+            phoneNumber: account.phone_number,
+            userName: account.user_name,
+            email: account.email,
+            isActive: true,
+            success: false,
+            error: error.message
+          };
+        }
+      })
+    );
+    return results;
+  }
+
   // Run daily sub-tasks for account
-  async runDailyTasks(accountId) {
+  async runDailyTasks(accountId, options = {}) {
     const account = await accountQueries.getById(accountId);
     if (!account) {
       throw new Error('Account not found');
@@ -302,7 +345,7 @@ class CheckinService {
       const userBefore = await this.getUserInfo(accountId);
       const coinBefore = userBefore.success ? userBefore.user.currentCoin : null;
 
-      const result = await api.runDailyTasks();
+      const result = await api.runDailyTasks(options);
       const responseTime = Date.now() - startTime;
 
       await apiLogQueries.create({

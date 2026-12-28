@@ -47,6 +47,7 @@ export const api = {
   removeAccount: (id) => request(`/accounts/${id}`, { method: 'DELETE' }),
   checkin: (id) => request(`/checkin/${id}`, { method: 'POST' }),
   checkinAll: () => request('/checkin', { method: 'POST' }),
+  dailyTasksList: () => request('/daily-tasks'),
   dailyTasks: (id) => request(`/daily-tasks/${id}`, { method: 'POST' }),
   dailyTasksAll: () => request('/daily-tasks', { method: 'POST' }),
   newUserVouchers: (range = 'today', { refresh = false } = {}) =>

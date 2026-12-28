@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import AccountsView from './components/AccountsView'
 import AddAccountDialog from './components/AddAccountDialog'
 import ConfirmDialog from './components/ConfirmDialog'
+import DailyTasksView from './components/DailyTasksView'
 import HistoryView from './components/HistoryView'
 import Icon from './components/Icon'
 import Overview from './components/Overview'
@@ -21,10 +22,11 @@ import {
   resultOutcome
 } from './lib/format'
 
-const VIEWS = ['overview', 'accounts', 'vouchers', 'history']
+const VIEWS = ['overview', 'accounts', 'tasks', 'vouchers', 'history']
 const TITLES = {
   overview: 'Tổng quan',
   accounts: 'Tài khoản',
+  tasks: 'NV ngày',
   vouchers: 'Mã mới',
   history: 'Lịch sử'
 }
@@ -381,6 +383,12 @@ export default function App() {
             onToggle={handleToggle}
             onSchedule={openSchedule}
             onDelete={openDelete}
+          />
+        ) : view === 'tasks' ? (
+          <DailyTasksView
+            pending={pending}
+            onRunOne={handleDailyTasks}
+            onRunAll={handleDailyTasksAll}
           />
         ) : view === 'vouchers' ? (
           <VouchersView onNotify={notify} />

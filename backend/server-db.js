@@ -338,6 +338,16 @@ app.post('/api/checkin', async (req, res) => {
 // DAILY TASKS API (mini-apps.piggi.vn)
 // ============================================
 
+// Get daily tasks for all accounts
+app.get('/api/daily-tasks', async (req, res) => {
+  try {
+    const accounts = await checkinService.getDailyTasksAll();
+    res.json({ success: true, accounts });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // Get daily tasks for specific account
 app.get('/api/daily-tasks/:id', async (req, res) => {
   try {
@@ -564,7 +574,7 @@ async function setupCronJobs() {
         }
 
         try {
-          const taskRes = await checkinService.runDailyTasks(account.id);
+          const taskRes = await checkinService.runDailyTasks(account.id, { maxWaitMs: 65000 });
           if (taskRes.success && taskRes.completed?.length > 0) {
             console.log(`⚡ Daily tasks for ${account.phone_number || account.id}: +${taskRes.earnedPoints} coin (${taskRes.completed.length} tasks)`);
           }
