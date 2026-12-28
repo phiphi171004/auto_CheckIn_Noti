@@ -47,5 +47,9 @@ export const api = {
   removeAccount: (id) => request(`/accounts/${id}`, { method: 'DELETE' }),
   checkin: (id) => request(`/checkin/${id}`, { method: 'POST' }),
   checkinAll: () => request('/checkin', { method: 'POST' }),
+  dailyTasks: (id) => request(`/daily-tasks/${id}`, { method: 'POST' }),
+  dailyTasksAll: () => request('/daily-tasks', { method: 'POST' }),
+  newUserVouchers: (range = 'today') =>
+    request(`/vouchers/new-users?range=${encodeURIComponent(range)}`),
   history: (limit = 100) => request(`/history?limit=${limit}`)
 }

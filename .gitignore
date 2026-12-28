@@ -51,3 +51,8 @@ ecosystem.config.js
 
 # Build output (KHÔNG ignore dist vì cần để deploy)
 # frontend-react/dist/ - KEEP THIS for deployment!
+
+# APK / XAPK dumps (tránh vượt giới hạn 100MB của GitHub)
+*.xapk
+*.apk
+extracted_*/

@@ -26,6 +26,8 @@ export default function AccountsView({
   pending,
   onAdd,
   onCheckin,
+  onDailyTasks,
+  onDailyTasksAll,
   onToggle,
   onSchedule,
   onDelete
@@ -60,10 +62,22 @@ export default function AccountsView({
             {paused.length > 0 ? ` · ${paused.length} tạm dừng` : ''}
           </p>
         </div>
-        <button type="button" className="btn primary" onClick={onAdd}>
-          <Icon name="plus" size={16} />
-          Thêm tài khoản
-        </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={onDailyTasksAll}
+            disabled={pending.has('daily-all') || active.length === 0}
+            title="Chạy nhiệm vụ ngày cho mọi tài khoản đang bật"
+          >
+            <Icon name="bolt" size={16} />
+            {pending.has('daily-all') ? 'Đang làm NV...' : 'Làm NV ngày'}
+          </button>
+          <button type="button" className="btn primary" onClick={onAdd}>
+            <Icon name="plus" size={16} />
+            Thêm tài khoản
+          </button>
+        </div>
       </div>
 
       <div className="kpis">
@@ -179,6 +193,7 @@ export default function AccountsView({
                     : null
 
                   const checkinBusy = pending.has(`checkin-${account.id}`)
+                  const dailyBusy = pending.has(`daily-${account.id}`)
                   const toggleBusy = pending.has(`toggle-${account.id}`)
                   const scheduleBusy = pending.has(`schedule-${account.id}`)
 
@@ -186,7 +201,7 @@ export default function AccountsView({
                     <tr
                       key={account.id}
                       aria-busy={
-                        checkinBusy || toggleBusy || scheduleBusy
+                        checkinBusy || dailyBusy || toggleBusy || scheduleBusy
                           ? 'true'
                           : undefined
                       }
@@ -256,6 +271,20 @@ export default function AccountsView({
                             }
                           >
                             <Icon name="check" size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => onDailyTasks(account)}
+                            disabled={!account.isActive || dailyBusy}
+                            aria-label={`Làm nhiệm vụ ngày ${accountName(account)}`}
+                            title={
+                              account.isActive
+                                ? 'Làm nhiệm vụ ngày'
+                                : 'Tài khoản đang tạm dừng'
+                            }
+                          >
+                            <Icon name="bolt" size={16} />
                           </button>
                           <button
                             type="button"

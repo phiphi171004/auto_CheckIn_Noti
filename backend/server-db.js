@@ -334,6 +334,67 @@ app.post('/api/checkin', async (req, res) => {
   }
 });
 
+// ============================================
+// DAILY TASKS API (mini-apps.piggi.vn)
+// ============================================
+
+// Get daily tasks for specific account
+app.get('/api/daily-tasks/:id', async (req, res) => {
+  try {
+    const accountId = parseInt(req.params.id);
+    const result = await checkinService.getDailyTasks(accountId);
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Run daily tasks for specific account
+app.post('/api/daily-tasks/:id', async (req, res) => {
+  try {
+    const accountId = parseInt(req.params.id);
+    const result = await checkinService.runDailyTasks(accountId);
+    res.json({ success: result.success, result });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Run daily tasks for all active accounts
+app.post('/api/daily-tasks', async (req, res) => {
+  try {
+    const results = await checkinService.runDailyTasksAll();
+    res.json({ success: true, results });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ============================================
+// VOUCHERS API (Deal Feed - New users cat 42)
+// ============================================
+
+app.get('/api/vouchers/new-users', async (req, res) => {
+  try {
+    const range = req.query.range === '7d' ? '7d' : 'today';
+    const accounts = await accountQueries.getAll();
+    const account = accounts.find((a) => a.is_active && a.jwt_token) || accounts.find((a) => a.jwt_token) || accounts[0];
+    if (!account) {
+      return res.status(400).json({ success: false, error: 'Chưa có tài khoản để gọi API Piggi' });
+    }
+
+    const api = checkinService.getAPIInstance(account);
+    const result = await api.getCategoryVouchers(42, { range });
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // Get user info for specific account
 app.get('/api/user/:id', async (req, res) => {
   try {
@@ -481,6 +542,15 @@ async function setupCronJobs() {
           await checkinService.checkin(account.id, true);
         } catch (error) {
           console.error(`❌ Failed to check-in ${account.phone_number}:`, error.message);
+        }
+
+        try {
+          const taskRes = await checkinService.runDailyTasks(account.id);
+          if (taskRes.success && taskRes.completed?.length > 0) {
+            console.log(`⚡ Daily tasks for ${account.phone_number || account.id}: +${taskRes.earnedPoints} coin (${taskRes.completed.length} tasks)`);
+          }
+        } catch (error) {
+          console.error(`❌ Failed daily tasks ${account.phone_number}:`, error.message);
         }
       }
     }, {

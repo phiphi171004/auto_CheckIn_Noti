@@ -8,6 +8,7 @@ import Overview from './components/Overview'
 import ScheduleDialog from './components/ScheduleDialog'
 import Toast from './components/Toast'
 import Topbar from './components/Topbar'
+import VouchersView from './components/VouchersView'
 import { api } from './lib/api'
 import {
   accountName,
@@ -20,10 +21,11 @@ import {
   resultOutcome
 } from './lib/format'
 
-const VIEWS = ['overview', 'accounts', 'history']
+const VIEWS = ['overview', 'accounts', 'vouchers', 'history']
 const TITLES = {
   overview: 'Tổng quan',
   accounts: 'Tài khoản',
+  vouchers: 'Mã mới',
   history: 'Lịch sử'
 }
 
@@ -179,6 +181,70 @@ export default function App() {
     [loadAll, notify, run]
   )
 
+  const handleDailyTasksAll = useCallback(async () => {
+    await run('daily-all', async () => {
+      try {
+        const data = await api.dailyTasksAll()
+        const results = data.results || []
+        await loadAll({ silent: true })
+
+        const done = results.reduce((sum, r) => sum + (r.completed?.length || 0), 0)
+        const earned = results.reduce((sum, r) => sum + (r.earnedPoints || 0), 0)
+        const failed = results.filter((r) => !r.success).length
+
+        if (done > 0) {
+          notify(
+            `Đã xong ${done} nhiệm vụ (+${formatNumber(earned)} coin)${failed ? `, ${failed} lỗi` : ''}.`,
+            'positive'
+          )
+        } else if (failed > 0) {
+          notify(`${failed} tài khoản lỗi khi làm nhiệm vụ.`, 'negative')
+        } else {
+          notify('Không còn nhiệm vụ ngày khả dụng.', 'neutral')
+        }
+      } catch (error) {
+        notify(humanError(error, 'Không chạy được nhiệm vụ ngày.'), 'negative')
+      }
+    })
+  }, [loadAll, notify, run])
+
+  const handleDailyTasks = useCallback(
+    async (account) => {
+      await run(`daily-${account.id}`, async () => {
+        try {
+          const data = await api.dailyTasks(account.id)
+          const result = data.result || {}
+          await loadAll({ silent: true })
+
+          const name = accountName(account)
+          const count = result.completed?.length || 0
+          const earned = result.earnedPoints || 0
+
+          if (result.success) {
+            if (count > 0) {
+              notify(
+                `${name} xong ${count} nhiệm vụ, +${formatNumber(earned)} coin.`,
+                'positive'
+              )
+            } else if (result.pendingWait > 0) {
+              notify(`${name} cần chờ ${result.pendingWait}s cho nhiệm vụ tiếp theo.`, 'neutral')
+            } else {
+              notify(`${name} đã hết nhiệm vụ hôm nay.`, 'neutral')
+            }
+          } else {
+            notify(
+              `${name}: ${humanError({ message: result.error }, 'Làm nhiệm vụ thất bại.')}`,
+              'negative'
+            )
+          }
+        } catch (error) {
+          notify(humanError(error, 'Không làm được nhiệm vụ.'), 'negative')
+        }
+      })
+    },
+    [loadAll, notify, run]
+  )
+
   const handleToggle = useCallback(
     async (account) => {
       const next = !account.isActive
@@ -310,10 +376,14 @@ export default function App() {
             pending={pending}
             onAdd={openAdd}
             onCheckin={handleCheckin}
+            onDailyTasks={handleDailyTasks}
+            onDailyTasksAll={handleDailyTasksAll}
             onToggle={handleToggle}
             onSchedule={openSchedule}
             onDelete={openDelete}
           />
+        ) : view === 'vouchers' ? (
+          <VouchersView onNotify={notify} />
         ) : view === 'history' ? (
           <HistoryView accounts={accounts} history={history} />
         ) : (

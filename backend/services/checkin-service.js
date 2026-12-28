@@ -272,6 +272,94 @@ class CheckinService {
 
     return results;
   }
+
+  // Get daily sub-tasks for account
+  async getDailyTasks(accountId) {
+    const account = await accountQueries.getById(accountId);
+    if (!account) {
+      throw new Error('Account not found');
+    }
+
+    const api = this.getAPIInstance(account);
+    return api.getDailyTasks();
+  }
+
+  // Run daily sub-tasks for account
+  async runDailyTasks(accountId) {
+    const account = await accountQueries.getById(accountId);
+    if (!account) {
+      throw new Error('Account not found');
+    }
+
+    if (!account.is_active) {
+      return { success: false, error: 'Account is inactive' };
+    }
+
+    const api = this.getAPIInstance(account);
+    const startTime = Date.now();
+
+    try {
+      const userBefore = await this.getUserInfo(accountId);
+      const coinBefore = userBefore.success ? userBefore.user.currentCoin : null;
+
+      const result = await api.runDailyTasks();
+      const responseTime = Date.now() - startTime;
+
+      await apiLogQueries.create({
+        accountId: account.id,
+        endpoint: '/api/daily-task/redirect',
+        method: 'POST',
+        statusCode: result.success ? 200 : 400,
+        responseTime,
+        error: result.success ? null : result.error
+      });
+
+      const userAfter = await this.getUserInfo(accountId);
+      const coinAfter = userAfter.success ? userAfter.user.currentCoin : null;
+
+      return {
+        ...result,
+        coinBefore,
+        coinAfter
+      };
+    } catch (error) {
+      await apiLogQueries.create({
+        accountId: account.id,
+        endpoint: '/api/daily-task/redirect',
+        method: 'POST',
+        error: error.message
+      });
+      throw error;
+    }
+  }
+
+  // Run daily sub-tasks for all active accounts
+  async runDailyTasksAll() {
+    const accounts = await accountQueries.getAllActive();
+    const results = [];
+
+    for (const account of accounts) {
+      try {
+        const result = await this.runDailyTasks(account.id);
+        results.push({
+          accountId: account.id,
+          phoneNumber: account.phone_number,
+          userName: account.user_name,
+          ...result
+        });
+      } catch (error) {
+        results.push({
+          accountId: account.id,
+          phoneNumber: account.phone_number,
+          userName: account.user_name,
+          success: false,
+          error: error.message
+        });
+      }
+    }
+
+    return results;
+  }
 }
 
 export default new CheckinService();

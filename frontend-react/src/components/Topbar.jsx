@@ -6,6 +6,7 @@ import { formatClock } from '../lib/format'
 const NAV = [
   { id: 'overview', label: 'Tổng quan' },
   { id: 'accounts', label: 'Tài khoản' },
+  { id: 'vouchers', label: 'Mã mới' },
   { id: 'history', label: 'Lịch sử' }
 ]
 

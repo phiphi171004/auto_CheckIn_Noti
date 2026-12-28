@@ -1,5 +1,55 @@
 import crypto from 'crypto';
 
+const IGNORE_CODES = new Set(['SHOPEE', 'LAZADA', 'TIKTOK', 'SHOPEEVIP', 'HTTPS', 'HTTP', 'UPDATE', 'VOUCHER']);
+
+function stripHtml(html = '') {
+  return html
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/p>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function extractVouchersFromHtml(html = '') {
+  const found = [];
+  const seen = new Set();
+
+  for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const attrs = match[1];
+    if (!/is-shortcode\s*=\s*["']true["']/i.test(attrs)) continue;
+    const code = stripHtml(match[2]).replace(/\s+/g, '');
+    if (!code || seen.has(code)) continue;
+    const hrefMatch = attrs.match(/href\s*=\s*["']([^"']+)["']/i);
+    seen.add(code);
+    found.push({
+      code,
+      link: hrefMatch ? hrefMatch[1].replace(/&amp;/g, '&') : null
+    });
+  }
+
+  if (found.length === 0) {
+    const text = stripHtml(html);
+    for (const m of text.matchAll(/\b[A-Z]{3,}[A-Z0-9]{4,16}\b/g)) {
+      const code = m[0];
+      if (IGNORE_CODES.has(code) || seen.has(code)) continue;
+      seen.add(code);
+      found.push({ code, link: null });
+    }
+  }
+
+  return {
+    codes: found,
+    summary: stripHtml(html).slice(0, 180)
+  };
+}
+
+function vnDateKey(input) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(input));
+}
+
 class PiggiAPI {
   constructor(phoneNumber, password, deviceId, firebaseToken = null) {
     this.phoneNumber = phoneNumber;
@@ -7,6 +57,7 @@ class PiggiAPI {
     this.deviceId = deviceId;
     this.token = null;
     this.baseURL = 'https://api.piggi.vn';
+    this.miniAppBaseURL = 'https://mini-apps.piggi.vn';
     
     // Firebase App Check token (can be passed or use default)
     this.firebaseToken = firebaseToken || 'eyJraWQiOiJrMnhhbUEiLCJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxOjUxODY1MjAzNjUyODppb3M6MDNlMjk0ODZhZjZlM2Y2NTdmYzI3NSIsImF1ZCI6WyJwcm9qZWN0cy81MTg2NTIwMzY1MjgiLCJwcm9qZWN0cy9ub3RpLTYwNzFkIl0sInByb3ZpZGVyIjoiZGVidWciLCJpc3MiOiJodHRwczovL2ZpcmViYXNlYXBwY2hlY2suZ29vZ2xlYXBpcy5jb20vNTE4NjUyMDM2NTI4IiwiZXhwIjoxNzg3MTI0MjE1LCJpYXQiOjE3ODcxMjA2MTUsImp0aSI6IlV2cWNsUXo0dGR3aDExVmdrdW5BaXZMbDR5WGxaNk96cndmUzQ4YTNHbzgifQ.EQQrJ2b7QF0O49TYIMpwVA2hB7lFjXaQcyboIKA3jXZMjgF9Idt7x4hZgGRRa6vG3-Z57XEoGYpIeznjPhpbYlTaklJ5vlYIEpHXy0pz6-JZcH_5vqCeyUSu2K7eWRDhz5j4pSXc3XuuVfqmRdyzuWg2wak09AqYX6GiSvEb2gc6utW31jG8ZB6xr89vXbw15wB_N0h_J_NSg5KJXXWOnpNH7iifB37ksXp3waGUfh_GWeVV6RRTov2F3Ln1Btop5lNxrC2J7h1k5pORUgxypdiRJUBLil--G4f1S_fKwHs_COQuuXXpol5HGCgtbAuhKnt8j3fa8P5Lhw1dlSMAhMnU5R7gxEsjUtPO3PiRA_4k8PC4KhScPh37bRkI9a3AoiWpSUW2RjsLdMYr8ZZ1u8qRCZazGOpI-tHXWmqBDluuB3CEivxJwpZefjmewXv-IVD5PoqrlGpEJpoGQROGttVb_pnjoCYVhhSYUHN-iBgG20PiGGi26IVa8DPyzJN6';
@@ -295,6 +346,216 @@ class PiggiAPI {
       user: userResult,
       timestamp: new Date().toISOString()
     };
+  }
+
+  getDailyTaskHeaders() {
+    return {
+      'accept': 'application/json',
+      'content-type': 'application/json',
+      'cookie': `auth_token=${this.token}`
+    };
+  }
+
+  // Fetch daily sub-tasks from mini-apps.piggi.vn
+  async getDailyTasks() {
+    if (!this.token) {
+      const loginResult = await this.login();
+      if (!loginResult.success) return loginResult;
+    }
+
+    try {
+      const response = await fetch(`${this.miniAppBaseURL}/api/daily-task/list`, {
+        method: 'GET',
+        headers: this.getDailyTaskHeaders()
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        return { success: false, error: data.error || data.message || `HTTP ${response.status}` };
+      }
+
+      return { success: true, ...data };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  // Complete a single daily sub-task via /redirect
+  async completeDailyTask(taskId) {
+    if (!this.token) {
+      const loginResult = await this.login();
+      if (!loginResult.success) return loginResult;
+    }
+
+    try {
+      const response = await fetch(`${this.miniAppBaseURL}/api/daily-task/${taskId}/redirect`, {
+        method: 'POST',
+        headers: this.getDailyTaskHeaders()
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return { success: false, error: data.error || data.message || `HTTP ${response.status}` };
+      }
+
+      return { success: true, data };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  // Run all available daily sub-tasks sequentially
+  async runDailyTasks({ maxWaitMs = 15000 } = {}) {
+    const completed = [];
+    let pendingWait = 0;
+    let lastList = null;
+
+    for (let step = 0; step < 10; step++) {
+      const list = await this.getDailyTasks();
+      if (!list.success) {
+        return { success: false, error: list.error, completed };
+      }
+      lastList = list;
+
+      const tasks = list.tasks || [];
+      const currentEntry = tasks.find((t) => t.status === 'CURRENT');
+      const next = list.nextTask;
+
+      if (!currentEntry) {
+        if (next?.hasNext && next.wait > 0) {
+          const waitMs = next.wait * 1000;
+          if (waitMs <= maxWaitMs) {
+            await new Promise((r) => setTimeout(r, waitMs + 300));
+            continue;
+          }
+          pendingWait = next.wait;
+        }
+        break;
+      }
+
+      if (next?.wait > 0) {
+        const waitMs = next.wait * 1000;
+        if (waitMs <= maxWaitMs) {
+          await new Promise((r) => setTimeout(r, waitMs + 300));
+        } else {
+          pendingWait = next.wait;
+          break;
+        }
+      }
+
+      const task = currentEntry.task;
+      const res = await this.completeDailyTask(task.id);
+      if (!res.success) {
+        return {
+          success: false,
+          error: res.error,
+          completed,
+          pendingWait
+        };
+      }
+
+      completed.push({
+        id: task.id,
+        name: task.name,
+        point: task.point || 0,
+        data: res.data
+      });
+    }
+
+    const finalList = await this.getDailyTasks();
+    const summary = finalList.success ? finalList : lastList;
+
+    return {
+      success: true,
+      completed,
+      earnedPoints: completed.reduce((sum, item) => sum + (item.point || 0), 0),
+      completedCount: summary?.completedCount ?? completed.length,
+      totalTasks: summary?.tasks?.length ?? completed.length,
+      totalPoints: summary?.totalPoints ?? 0,
+      pendingWait,
+      tasks: summary?.tasks || []
+    };
+  }
+
+  // Fetch voucher codes from a Deal Feed category (42 = New users)
+  // shortcut: fetches page 1 (20 posts) live without DB cache, upgrade to pagination/cache if >20 posts/day
+  async getCategoryVouchers(categoryId = 42, { range = 'today', limit = 20 } = {}) {
+    if (!this.token) {
+      const loginResult = await this.login();
+      if (!loginResult.success) return loginResult;
+    }
+
+    try {
+      const query = {
+        operationName: 'GetCategoryWithPosts',
+        variables: { id: categoryId, page: 1, limit },
+        query: `
+          query GetCategoryWithPosts($id: Int!, $page: Int = 1, $limit: Int = 20) {
+            category(id: $id) {
+              id
+              name
+              posts(page: $page, limit: $limit) {
+                items {
+                  id
+                  content
+                  createdAt
+                  author { name }
+                }
+              }
+            }
+          }
+        `
+      };
+
+      const response = await fetch(`${this.baseURL}/graphql/GetCategoryWithPosts`, {
+        method: 'POST',
+        headers: this.getGraphQLHeaders(),
+        body: JSON.stringify(query)
+      });
+
+      const data = await response.json();
+      const posts = data?.data?.category?.posts?.items;
+      if (!response.ok || !Array.isArray(posts)) {
+        return { success: false, error: data?.errors?.[0]?.message || 'Failed to fetch category posts' };
+      }
+
+      const todayKey = vnDateKey(Date.now());
+      const cutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const vouchers = [];
+      const seenCodes = new Set();
+
+      for (const post of posts) {
+        if (!post.createdAt) continue;
+        const inRange = range === '7d'
+          ? new Date(post.createdAt).getTime() >= cutoffMs
+          : vnDateKey(post.createdAt) === todayKey;
+        if (!inRange) continue;
+
+        const { codes, summary } = extractVouchersFromHtml(post.content || '');
+        for (const entry of codes) {
+          if (seenCodes.has(entry.code)) continue;
+          seenCodes.add(entry.code);
+          vouchers.push({
+            code: entry.code,
+            link: entry.link,
+            postId: post.id,
+            summary,
+            author: post.author?.name || null,
+            createdAt: post.createdAt
+          });
+        }
+      }
+
+      return {
+        success: true,
+        category: data.data.category.name,
+        range,
+        date: todayKey,
+        vouchers
+      };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   }
 }
 
